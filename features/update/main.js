@@ -41,7 +41,7 @@ function autostart(app) {
 Type=Application
 Name=Clawdinho
 Comment=Assistente de mesa
-Exec="${process.execPath}" "${ROOT}"
+Exec="${process.execPath}" "${ROOT}" --autostart
 Path=${ROOT}
 Terminal=false
 X-GNOME-Autostart-enabled=true

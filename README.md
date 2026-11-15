@@ -41,6 +41,7 @@ As variáveis podem ser definidas no ambiente do sistema ou em `.env` na raiz. P
 | `STREAM_URL` | stream MJPEG (padrão `https://camera.ancalagon.com.br/stream`); em casa aceita `http://usuario:senha@ip:8091/stream` |
 | `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` | service token do Cloudflare Access, para ver a câmera de fora de casa |
 | `GEMINI_MODEL` | modelo (padrão `gemini-3.5-flash-lite`) |
+| `SOFTWARE_GL` | `1` = renderiza na CPU (SwiftShader) em vez da placa de vídeo, para Linux sem GPU; o VNC já usa a CPU sozinho |
 
 ## Nova feature
 

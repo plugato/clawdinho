@@ -3,11 +3,21 @@ const fs = require('fs');
 const path = require('path');
 const conf = require('./core/config');
 const { gemini, image, auth } = require('./core/gemini');
+const cosmicSticky = require('./core/cosmic-sticky');
 
 if (process.platform === 'linux') {
-  app.commandLine.appendSwitch('use-gl', 'angle');
-  app.commandLine.appendSwitch('use-angle', 'swiftshader');
-  app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+  // A área de trabalho do VNC também roda o ~/.config/autostart. Se o Clawdinho abrisse lá,
+  // pegaria a trava de instância única e a cópia da sua tela de verdade fecharia na hora.
+  // (VNCDESKTOP vaza para as outras sessões, então só vale quando o DISPLAY é o do próprio VNC.)
+  const { VNCDESKTOP = '', DISPLAY = '', WAYLAND_DISPLAY } = process.env;
+  const inVnc = !WAYLAND_DISPLAY && /:\d+/.exec(VNCDESKTOP)?.[0] === DISPLAY.replace(/\.\d+$/, '');
+  if (inVnc && process.argv.includes('--autostart')) process.exit(0);
+  // Renderiza pela placa de vídeo. SOFTWARE_GL=1 no .env força a CPU (SwiftShader), para máquinas sem GPU.
+  if (process.env.SOFTWARE_GL === '1' || inVnc) {
+    app.commandLine.appendSwitch('use-gl', 'angle');
+    app.commandLine.appendSwitch('use-angle', 'swiftshader');
+    app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+  }
   app.commandLine.appendSwitch('disable-features', 'Vulkan');
 }
 
@@ -16,7 +26,8 @@ let win;
 
 // clica "através" da janela fora do avatar/balão
 const setClickThrough = ignore => {
-  if (process.platform === 'linux' && process.env.WAYLAND_DISPLAY) return;
+  // no Linux o { forward: true } não existe: a janela pararia de receber o mouse e ficaria inclicável
+  if (process.platform === 'linux') return;
   win.setIgnoreMouseEvents(ignore, { forward: true });
 };
 
@@ -38,6 +49,8 @@ function createWindow() {
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setVisibleOnAllWorkspaces(true);
     setClickThrough(true);
+    // no COSMIC (Wayland) o alwaysOnTop não vale; quem fixa a janela na frente é o compositor
+    cosmicSticky(app.getName()).then(ok => ok && console.log('COSMIC: janela fixada na frente'));
   }).catch(error => console.error('Falha ao abrir a interface:', error));
 
   // Wayland não fornece posição global confiável; nesse backend a UI usa coordenadas locais.
