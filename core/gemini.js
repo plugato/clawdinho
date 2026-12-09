@@ -2,8 +2,9 @@ const conf = require('./config');
 
 // Google Gemini, plano gratuito — chave em https://aistudio.google.com/apikey
 // Vai para o Google só o que as features mandam por aqui: o texto que você digita, a foto
-// de cada alerta e a imagem aberta no balão quando você pergunta com ela na tela.
-// Nada de captura de tela ou monitoramento do PC.
+// de cada alerta, a imagem aberta no balão quando você pergunta com ela na tela, o que você solta
+// no boneco (depois de escolher o que fazer) e os títulos dos commits de uma atualização, para ele resumir.
+// Nada de captura de tela, notificações ou monitoramento do PC.
 const KEY = conf('GEMINI_API_KEY', 'key.txt');
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const SYSTEM = `Você é o Clawdinho, um assistente de mesa estilo "Clips" do Office, que vive no canto da tela do usuário.
@@ -15,7 +16,11 @@ async function gemini(contents) {
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': KEY },
     body: JSON.stringify({ system_instruction: { parts: [{ text: SYSTEM }] }, contents }),
   });
-  if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text()}`);
+  if (!res.ok) {
+    let msg = await res.text();
+    try { msg = JSON.parse(msg).error.message; } catch {} // só a frase, não o JSON inteiro
+    throw new Error(`Gemini ${res.status}: ${msg}${res.status === 401 || res.status === 403 ? ' (confira a GEMINI_API_KEY no .env)' : ''}`);
+  }
   const data = await res.json();
   return data.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text).join('');
 }

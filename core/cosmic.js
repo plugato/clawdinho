@@ -1,16 +1,17 @@
 const net = require('net');
 const path = require('path');
 
-// Conversa com o COSMIC pelo protocolo dele (zcosmic_toplevel_*), direto no socket Wayland: são poucas
-// mensagens, sem fds, e não precisa de nada compilado. Serve para duas coisas que o Electron não faz
-// no Wayland:
-//  - "Manter a janela sempre na frente" (set_sticky): o alwaysOnTop do Electron não tem efeito.
+// Conversa com o compositor pelo protocolo Wayland, direto no socket: são poucas mensagens, sem fds,
+// e não precisa de nada compilado. Serve para três coisas que o Electron não faz no Wayland:
+//  - "Manter a janela sempre na frente" (zcosmic set_sticky): o alwaysOnTop do Electron não tem efeito.
 //  - Saber onde a janela está na tela (getBounds devolve 0,0), para o balão abrir do lado que cabe.
-// connect(appId) devolve { sticky: Promise<bool>, where(): {x, y, w, h, outW, outH} | null }.
-// Fora do COSMIC (ou sem Wayland) sticky resolve false e where() devolve null.
+//  - Saber que o usuário ficou ocioso (ext_idle_notifier_v1): powerMonitor.getSystemIdleTime() dá sempre 0.
+// cosmic(appId, { idleMs, onIdle }) devolve { sticky: Promise<bool>, where(), idle: Promise<bool> }:
+//  where() = {x, y, w, h, outW, outH} | null; onIdle(true) ao ficar ocioso idleMs, onIdle(false) ao voltar.
+// appId null = só a ociosidade. Fora do COSMIC (ou sem Wayland) as promessas resolvem false.
 const STICKY = 4; // zcosmic_toplevel_handle_v1.state.sticky
 
-module.exports = (appId, timeout = 15000) => {
+module.exports = (appId, { timeout = 15000, idleMs = 0, onIdle } = {}) => {
   const geo = {};     // wl_output id -> posição/tamanho da janela nesse monitor
   const outputs = {}; // wl_output id -> { w, h, scale }
   const where = () => {
@@ -24,13 +25,17 @@ module.exports = (appId, timeout = 15000) => {
   };
 
   const { WAYLAND_DISPLAY, XDG_RUNTIME_DIR } = process.env;
-  if (process.platform !== 'linux' || !WAYLAND_DISPLAY || !XDG_RUNTIME_DIR) return { sticky: Promise.resolve(false), where };
+  if (process.platform !== 'linux' || !WAYLAND_DISPLAY || !XDG_RUNTIME_DIR) return { sticky: Promise.resolve(false), where, idle: Promise.resolve(false) };
 
   let stickyDone;
   const sticky = new Promise(r => stickyDone = r);
+  let idleDone;
+  const idle = new Promise(r => idleDone = r);
   const timer = setTimeout(() => stickyDone(false), timeout);
+  if (!appId) stickyDone(false);
+  if (!idleMs) idleDone(false);
   const sock = net.connect(path.isAbsolute(WAYLAND_DISPLAY) ? WAYLAND_DISPLAY : path.join(XDG_RUNTIME_DIR, WAYLAND_DISPLAY));
-  const fail = () => { clearTimeout(timer); stickyDone(false); sock.destroy(); };
+  const fail = () => { clearTimeout(timer); stickyDone(false); idleDone(false); sock.destroy(); };
   sock.on('error', fail);
   sock.unref(); // não segura o app aberto
 
@@ -50,7 +55,7 @@ module.exports = (appId, timeout = 15000) => {
 
   const registry = next++, roundtrip = next++, globals = {};
   const handles = {}; // ext_foreign_toplevel_handle_v1 id -> { app_id }
-  let list, info, manager, mine;
+  let list, info, manager, mine, idleObj;
   send(1, 1, [registry]);  // wl_display.get_registry
   send(1, 0, [roundtrip]); // wl_display.sync: o "done" chega depois de todos os globals
 
@@ -72,13 +77,29 @@ module.exports = (appId, timeout = 15000) => {
       // o COSMIC só conta a posição da janela em relação a monitores que o cliente conhece
       if (iface === 'wl_output') outputs[bind(name, iface, Math.min(version, 2))] = { scale: 1 };
     } else if (id === roundtrip && op === 0) {
-      list = bindGlobal('ext_foreign_toplevel_list_v1', 1, 1);
-      info = bindGlobal('zcosmic_toplevel_info_v1', 2, 3);
-      manager = bindGlobal('zcosmic_toplevel_manager_v1', 3, 4);
-      if (!list || !info || !manager) fail(); // não é o COSMIC (ou é antigo demais)
+      if (appId) {
+        list = bindGlobal('ext_foreign_toplevel_list_v1', 1, 1);
+        info = bindGlobal('zcosmic_toplevel_info_v1', 2, 3);
+        manager = bindGlobal('zcosmic_toplevel_manager_v1', 3, 4);
+      }
+      if (idleMs) {
+        const seat = bindGlobal('wl_seat', 1, 1), notifier = bindGlobal('ext_idle_notifier_v1', 1, 2);
+        if (seat && notifier) {
+          idleObj = next++;
+          // v2 tem get_input_idle_notification: conta só mouse/teclado e ignora quem inibe o descanso
+          // (vídeo, Sunshine), que é o que importa para "o usuário saiu da mesa". v1 só tem o normal.
+          send(notifier, globals.ext_idle_notifier_v1.version >= 2 ? 2 : 1, [idleObj, idleMs, seat]);
+        }
+        idleDone(!!idleObj);
+      }
+      const hasWindowApi = appId && list && info && manager; // senão não é o COSMIC (ou é antigo demais)
+      if (appId && !hasWindowApi) stickyDone(false);
+      if (!hasWindowApi && !idleObj) fail();
     } else if (outputs[id]) {
       if (op === 1 && b.readUInt32LE(0) & 1) Object.assign(outputs[id], { w: b.readInt32LE(4), h: b.readInt32LE(8) }); // mode atual
       if (op === 3) outputs[id].scale = b.readInt32LE(0) || 1;
+    } else if (id === idleObj) {
+      onIdle?.(op === 0); // 0 = idled, 1 = resumed
     } else if (id === list && op === 0) {
       handles[b.readUInt32LE(0)] = {};
     } else if (handles[id]) {
@@ -112,5 +133,5 @@ module.exports = (appId, timeout = 15000) => {
       buf = buf.subarray(size);
     }
   });
-  return { sticky, where };
+  return { sticky, where, idle };
 };

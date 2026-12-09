@@ -37,14 +37,25 @@
     background: transparent; color: var(--fg); font: inherit; outline: none; }
   #q:focus { border-color: var(--accent); }
   form button { width: 32px; border: 0; border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; font-size: 15px; }
-  #avatar { position: absolute; right: 40px; bottom: 0; width: 200px; height: 200px; cursor: grab; -webkit-app-region: drag; }
-  #avatar-chat { position: absolute; z-index: 1; right: 112px; bottom: 70px; width: 56px; height: 56px;
-    padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; -webkit-app-region: no-drag; }
+  #actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #actions:empty { display: none; }
+  #actions button { padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent;
+    color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
+  #actions button:hover { border-color: var(--accent); }
+  #actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  /* o boneco: arrastar pelo que está em volta; o tronco (#zone) não arrasta, ali é clique, carinho e soltar arquivo */
+  #stage { position: absolute; right: 40px; bottom: 0; width: 200px; height: 200px; }
+  #avatar { display: block; width: 200px; height: 200px; cursor: grab; -webkit-app-region: drag; }
+  #zone { position: absolute; left: 36px; top: 50px; width: 128px; height: 82px; border-radius: 26px;
+    cursor: pointer; -webkit-app-region: no-drag; transition: background .15s, outline-color .15s; outline: 2px dashed transparent; }
+  #zone.drop { outline-color: var(--accent); background: rgba(217, 119, 87, .14); }
+  #zzz { position: absolute; left: 132px; top: 30px; font-size: 22px; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  #stage.sleeping #zzz { opacity: 1; animation: zzz 2.6s ease-in-out infinite; }
+  @keyframes zzz { 0%, 100% { transform: translate(0, 4px) scale(.85); } 50% { transform: translate(6px, -6px) scale(1.05); } }
 
   /* janela compacta (Wayland): o boneco fica no canto de cima à esquerda e o balão abre embaixo ou à
      direita dele; a janela cresce junto (ver main.js). Sem sombra: a janela corta e a moldura do COSMIC já contorna */
-  body.compact #avatar { left: 0; top: 0; right: auto; bottom: auto; }
-  body.compact #avatar-chat { left: 72px; top: 74px; right: auto; bottom: auto; }
+  body.compact #stage { left: 0; top: 0; right: auto; bottom: auto; }
   body.compact #bubble { left: 0; right: auto; top: 208px; bottom: auto; width: 300px; box-shadow: none;
     max-height: var(--max-h, 260px); transform-origin: 33% 0; }
   body.compact.right #bubble { left: 208px; top: 0; transform-origin: 0 50%; }
@@ -59,11 +70,15 @@
     <button id="close" title="Fechar balão">✕</button>
   </header>
   <p id="text"></p>
+  <div id="actions"></div>
   <img id="pic" hidden>
   <form id="ask"><input id="q" placeholder="Pergunte algo…" autocomplete="off"><button title="Enviar">➤</button></form>
 </div>
-<canvas id="avatar" class="ui" title="Arraste o personagem para mover"></canvas>
-<button id="avatar-chat" class="ui" title="Conversar com Clawdinho" aria-label="Conversar com Clawdinho"></button>
+<div id="stage" class="ui">
+  <canvas id="avatar" title="Arraste o personagem para mover"></canvas>
+  <div id="zone" title="Clique para conversar · faça carinho · solte um arquivo aqui" role="button" aria-label="Conversar com Clawdinho"></div>
+  <div id="zzz">💤</div>
+</div>
 
 <script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js" } }</script>
 <script type="module" src="ui/app.js"></script>
