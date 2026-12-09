@@ -40,6 +40,16 @@
   #avatar { position: absolute; right: 40px; bottom: 0; width: 200px; height: 200px; cursor: grab; -webkit-app-region: drag; }
   #avatar-chat { position: absolute; z-index: 1; right: 112px; bottom: 70px; width: 56px; height: 56px;
     padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; -webkit-app-region: no-drag; }
+
+  /* janela compacta (Wayland): o boneco fica no canto de cima à esquerda e o balão abre embaixo ou à
+     direita dele; a janela cresce junto (ver main.js). Sem sombra: a janela corta e a moldura do COSMIC já contorna */
+  body.compact #avatar { left: 0; top: 0; right: auto; bottom: auto; }
+  body.compact #avatar-chat { left: 72px; top: 74px; right: auto; bottom: auto; }
+  body.compact #bubble { left: 0; right: auto; top: 208px; bottom: auto; width: 300px; box-shadow: none;
+    max-height: var(--max-h, 260px); transform-origin: 33% 0; }
+  body.compact.right #bubble { left: 208px; top: 0; transform-origin: 0 50%; }
+  body.compact #bubble::after { top: -7px; bottom: auto; left: 94px; right: auto; transform: rotate(225deg); }
+  body.compact.right #bubble::after { top: 80px; left: -7px; transform: rotate(135deg); }
 </style>
 </head>
 <body>

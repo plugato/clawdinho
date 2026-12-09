@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const conf = require('./core/config');
 const { gemini, image, auth } = require('./core/gemini');
-const cosmicSticky = require('./core/cosmic-sticky');
+const cosmic = require('./core/cosmic');
 
 if (process.platform === 'linux') {
   // A área de trabalho do VNC também roda o ~/.config/autostart. Se o Clawdinho abrisse lá,
@@ -24,6 +24,36 @@ if (process.platform === 'linux') {
 const W = 340, H = 460;
 let win;
 
+// No Wayland o COSMIC desenha uma moldura em volta da janela inteira. Para ela ficar justa, a janela
+// fica do tamanho do boneco e só cresce quando o balão abre. O app não consegue mudar a própria
+// posição no Wayland e o COSMIC mantém o canto de cima à esquerda: por isso o balão abre embaixo do
+// boneco, ou à direita quando não cabe embaixo, e o boneco não sai do lugar.
+const compact = process.platform === 'linux' && !!process.env.WAYLAND_DISPLAY;
+const AVATAR = 200, GAP = 8, BUBBLE_W = 300, BOTTOM_PANEL = 60;
+let wm = { sticky: Promise.resolve(false), where: () => null };
+let side = null; // null = fechado; 'below' | 'right' = balão aberto
+const setSize = (w, h) => {
+  if (win.isDestroyed()) return;
+  w = Math.round(w); h = Math.round(h);
+  win.setMinimumSize(w, h); win.setMaximumSize(w, h); win.setSize(w, h);
+};
+// escolhe o lado do balão pelo espaço livre em volta do boneco
+ipcMain.handle('win:open', () => {
+  const g = wm.where();
+  const below = g ? g.outH - BOTTOM_PANEL - (g.y + AVATAR + GAP) : Infinity;
+  const right = g ? g.outW - (g.x + AVATAR + GAP) : 0;
+  side = below >= 200 || right < BUBBLE_W && below >= right ? 'below' : 'right';
+  const maxH = side === 'below' ? below : (g ? g.outH - BOTTOM_PANEL - g.y : AVATAR);
+  return { side, maxH: Math.max(120, Math.min(320, maxH)) };
+});
+// o balão avisa o próprio tamanho; a janela acompanha
+ipcMain.on('win:fit', (_, bubbleH) => {
+  if (side === 'below') setSize(Math.max(AVATAR, BUBBLE_W), AVATAR + GAP + bubbleH);
+  else if (side === 'right') setSize(AVATAR + GAP + BUBBLE_W, Math.max(AVATAR, bubbleH));
+});
+ipcMain.on('win:close', () => { side = null; setSize(AVATAR, AVATAR); });
+ipcMain.handle('win:compact', () => compact);
+
 // clica "através" da janela fora do avatar/balão
 const setClickThrough = ignore => {
   // no Linux o { forward: true } não existe: a janela pararia de receber o mouse e ficaria inclicável
@@ -33,10 +63,11 @@ const setClickThrough = ignore => {
 
 function createWindow() {
   const { workArea } = screen.getPrimaryDisplay();
+  const [w, h] = compact ? [AVATAR, AVATAR] : [W, H];
   win = new BrowserWindow({
-    width: W, height: H,
-    x: workArea.x + workArea.width - W - 10,
-    y: workArea.y + workArea.height - H - 10,
+    width: w, height: h,
+    x: workArea.x + workArea.width - w - 10,
+    y: workArea.y + workArea.height - h - 10,
     transparent: true, frame: false, resizable: false,
     alwaysOnTop: true, skipTaskbar: true, hasShadow: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
@@ -50,7 +81,8 @@ function createWindow() {
     win.setVisibleOnAllWorkspaces(true);
     setClickThrough(true);
     // no COSMIC (Wayland) o alwaysOnTop não vale; quem fixa a janela na frente é o compositor
-    cosmicSticky(app.getName()).then(ok => ok && console.log('COSMIC: janela fixada na frente'));
+    wm = cosmic(app.getName());
+    wm.sticky.then(ok => ok && console.log('COSMIC: janela fixada na frente'));
   }).catch(error => console.error('Falha ao abrir a interface:', error));
 
   // Wayland não fornece posição global confiável; nesse backend a UI usa coordenadas locais.

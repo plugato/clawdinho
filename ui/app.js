@@ -35,7 +35,26 @@ function speak(t) {
 }
 
 // --- balão ---
-const open = () => bubble.classList.add('open');
+// No Wayland a janela fica do tamanho do boneco e cresce quando o balão abre (ver main.js): o main
+// escolhe o lado (embaixo ou à direita) e a janela acompanha a altura do balão.
+const compact = await bridge.invoke('win:compact');
+document.body.classList.toggle('compact', compact);
+let opening = null;
+function open() {
+  if (!compact) return bubble.classList.add('open');
+  if (bubble.classList.contains('open') || opening) return;
+  opening = bridge.invoke('win:open').then(({ side, maxH }) => {
+    document.body.classList.toggle('right', side === 'right');
+    bubble.style.setProperty('--max-h', maxH + 'px');
+    bridge.send('win:fit', bubble.offsetHeight);
+    bubble.classList.add('open');
+  }).finally(() => { opening = null; });
+}
+function close() {
+  bubble.classList.remove('open');
+  if (compact) setTimeout(() => !bubble.classList.contains('open') && !opening && bridge.send('win:close'), 200); // depois do fade
+}
+if (compact) new ResizeObserver(() => bubble.classList.contains('open') && bridge.send('win:fit', bubble.offsetHeight)).observe(bubble);
 // para de digitar/falar e limpa o texto
 function clear() { clearInterval(typing); speechSynthesis.cancel(); open(); text.textContent = ''; }
 function think() {
@@ -68,7 +87,7 @@ $('avatar-chat').addEventListener('click', () => {
   q.focus();
 });
 canvas.addEventListener('contextmenu', () => bridge.send('quit')); // confirm() bloqueava a janela
-$('close').onclick = () => { bubble.classList.remove('open'); hidePic(); speechSynthesis.cancel(); };
+$('close').onclick = () => { close(); hidePic(); speechSynthesis.cancel(); };
 
 // --- features: cada features/<nome>/ui.js exporta default (ui) => {} ---
 const ui = {
