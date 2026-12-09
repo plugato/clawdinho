@@ -6,7 +6,7 @@ const stage = $('stage'), zone = $('zone'), bubble = $('bubble'), text = $('text
 
 bridge.on('cursor', c => state.cursor = c);
 if (window.matchMedia('(pointer: fine)').matches) {
-  document.addEventListener('pointermove', e => { state.cursor = { x: e.clientX, y: e.clientY }; });
+  document.addEventListener('pointermove', e => { state.cursor = { x: e.clientX, y: e.clientY }; bridge.send('cursor:sync', e.clientX, e.clientY); });
 }
 
 // --- voz ---

@@ -34,6 +34,10 @@ features/drop        solte arquivo, imagem ou texto no boneco: explicar, resumir
   *Depois* ele só volta a perguntar daqui a 3 h. Ao voltar do reinício, conta a novidade.
 - **Boneco com vida**: dorme depois de 3 min sem mexer em mouse/teclado (acorda ao voltar ou ao clicar nele),
   cumprimenta ao abrir, se espreguiça e olha em volta de vez em quando e comenta a madrugada.
+- **Olhos seguem o mouse**: no Wayland o Electron não sabe onde o mouse está, então o `core/pointer.js` soma o
+  movimento dos mouses em `/dev/input` (precisa do grupo `input`) e se corrige quando o mouse passa pela janela.
+  Só abre dispositivos com eixos de mouse (REL_X/REL_Y), lê apenas o deslocamento (teclados nunca são abertos),
+  nada é gravado nem sai do PC. É uma estimativa: se errar, passe o mouse sobre o boneco. `FOLLOW_MOUSE=0` desliga.
 - **Mouse**: clicar no tronco abre a conversa e ele pula; cinco cliques seguidos o irritam; passar o mouse de
   um lado para o outro faz carinho. Para arrastar o boneco, pegue pela cabeça, pelas patinhas ou pelos lados:
   o tronco é a área de clique.
@@ -67,6 +71,7 @@ As variáveis podem ser definidas no ambiente do sistema ou em `.env` na raiz. P
 | `STREAM_URL` | stream MJPEG (padrão `https://camera.ancalagon.com.br/stream`); em casa aceita `http://usuario:senha@ip:8091/stream` |
 | `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` | service token do Cloudflare Access, para ver a câmera de fora de casa |
 | `GEMINI_MODEL` | modelo (padrão `gemini-3.5-flash-lite`) |
+| `FOLLOW_MOUSE` | `0` desliga os olhos seguindo o mouse pela tela no Wayland (ver abaixo) |
 | `NOTIFY_APPS` | regex do app cujas notificações aparecem no balão (padrão `orca`; `.` = todos) |
 | `SOFTWARE_GL` | `1` = renderiza na CPU (SwiftShader) em vez da placa de vídeo, para Linux sem GPU; o VNC já usa a CPU sozinho |
 

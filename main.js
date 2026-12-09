@@ -4,6 +4,7 @@ const path = require('path');
 const conf = require('./core/config');
 const { gemini, image, auth } = require('./core/gemini');
 const cosmic = require('./core/cosmic');
+const pointer = require('./core/pointer');
 
 if (process.platform === 'linux') {
   // A área de trabalho do VNC também roda o ~/.config/autostart. Se o Clawdinho abrisse lá,
@@ -85,7 +86,6 @@ function createWindow() {
     wm.sticky.then(ok => ok && console.log('COSMIC: janela fixada na frente'));
   }).catch(error => console.error('Falha ao abrir a interface:', error));
 
-  // Wayland não fornece posição global confiável; nesse backend a UI usa coordenadas locais.
   if (!(process.platform === 'linux' && process.env.WAYLAND_DISPLAY)) {
     setInterval(() => {
       if (win.isDestroyed()) return;
@@ -93,8 +93,31 @@ function createWindow() {
       const b = win.getBounds();
       win.webContents.send('cursor', { x: p.x - b.x, y: p.y - b.y });
     }, 33);
-  }
+  } else if (conf('FOLLOW_MOUSE') !== '0') followMouse();
 }
+
+// Wayland não diz onde o mouse está (getCursorScreenPoint devolve 0,0): estima pelo movimento dos mouses
+// (core/pointer.js) e manda para os olhos em coordenadas da janela. Sobre a janela vale o valor exato.
+let ptr = null;
+function followMouse() {
+  const out = () => { const g = wm.where(); return g && { w: g.outW, h: g.outH }; };
+  ptr = pointer({ bounds: out });
+  let queued = false;
+  ptr.onMove(() => {
+    if (queued) return;
+    queued = true;
+    setTimeout(() => { // no máximo ~30 por segundo
+      queued = false;
+      const g = wm.where(), p = ptr.get();
+      if (g && p.known && win && !win.isDestroyed()) win.webContents.send('cursor', { x: p.x - g.x, y: p.y - g.y });
+    }, 33);
+  });
+  app.on('before-quit', () => ptr.stop());
+}
+ipcMain.on('cursor:sync', (_, x, y) => { // o mouse está sobre a janela: posição exata
+  const g = wm.where();
+  if (ptr && g) ptr.sync(g.x + x, g.y + y);
+});
 
 ipcMain.on('mouse', (_, overUi) => setClickThrough(!overUi));
 ipcMain.on('quit', () => app.quit());
